@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Тактична мапа України — Автономна підложка</title>
+
+  <!-- Google Fonts: Exo 2, Noto Sans, IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- MapLibre GL JS -->
+  <link
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+    rel="stylesheet"
+  />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- TopoJSON Client для читання ./data/ukraine_admin.topojson -->
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+
+  <style>
+    :root {
+      --bg-ukraine: #f2f2f2;
+      --bg-neighbor: #e2e2e2;
+      --water-fill: #d6e1e8;
+      --water-stroke: #bccad4;
+      --border-country: #555555;
+      --border-oblast: #7a7a7a;
+      --border-raion: #b8b8b8;
+      --occupied-fill: rgba(217, 83, 79, 0.22);
+      --frontline-red: #c9302c;
+      --ui-surface: rgba(255, 255, 255, 0.9);
+      --ui-border: rgba(85, 85, 85, 0.2);
+      --ui-text: #222222;
+      --ui-muted: #5a5a5a;
+      --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-ukraine);
+      font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ui-text);
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-ukraine);
+    }
+
+    /* Панель керування (верхній лівий кут) */
+    .control-panel {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      background: var(--ui-surface);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--ui-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 240px;
+      max-width: calc(100vw - 28px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .panel-title {
+      font-family: 'Exo 2', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #222222;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--frontline-red);
+      box-shadow: 0 0 0 2px rgba(201, 48, 44, 0.2);
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ui-text);
+    }
+
+    /* Перемикач ЛБЗ */
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 500;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background-color: #cfcfcf;
+      border-radius: 999px;
+      transition: background-color 0.2s ease;
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      background-color: #ffffff;
+      border-radius: 50%;
+      transition: transform 0.2s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+      background-color: var(--frontline-red);
+    }
+
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(16px);
+    }
+
+    /* Кнопки */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--ui-border);
+      background: #ffffff;
+      color: var(--ui-text);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: 'Noto Sans', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: #f5f5f5;
+      border-color: rgba(85, 85, 85, 0.45);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-row .btn {
+      flex: 1;
+    }
+
+    /* Блок координат і масштабу */
+    .telemetry {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--ui-muted);
+      border-top: 1px solid rgba(0, 0, 0, 0.08);
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Кнопка повернення з режиму «Холст / Скриншот» */
+    .canvas-exit-btn {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 25;
+      display: none;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(85, 85, 85, 0.25);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-family: 'Noto Sans', sans-serif;
+      color: #333;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      opacity: 0.55;
+      transition: opacity 0.2s ease;
+    }
+
+    .canvas-exit-btn:hover {
+      opacity: 1;
+    }
+
+    /* Повідомлення про стан локальних даних */
+    .data-notice {
+      font-size: 10.5px;
+      color: #666;
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 6px;
+      padding: 5px 8px;
+      line-height: 1.35;
+      display: none;
+    }
+
+    /* Режим «Холст / Скриншот» */
+    body.canvas-mode .control-panel,
+    body.canvas-mode .maplibregl-ctrl-top-right,
+    body.canvas-mode .maplibregl-ctrl-bottom-left {
+      display: none !important;
+    }
+
+    body.canvas-mode .canvas-exit-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Обов'язковий блок атрибуції (правий нижній кут) */
+    .mandatory-attribution {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      z-index: 30;
+      max-width: min(92vw, 980px);
+      background: rgba(242, 242, 242, 0.84);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(85, 85, 85, 0.16);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: 'Noto Sans', sans-serif;
+      font-size: 10px;
+      line-height: 1.35;
+      color: #3a3a3a;
+      text-align: right;
+      pointer-events: auto;
+    }
+
+    /* Позиціонування стандартних контролів MapLibre */
+    .maplibregl-ctrl-top-right {
+      top: 10px;
+      right: 10px;
+    }
+
+    .maplibregl-ctrl-group {
+      border-radius: 8px !important;
+      box-shadow: var(--shadow-soft) !important;
+      border: 1px solid var(--ui-border) !important;
+      overflow: hidden;
+    }
+
+    .maplibregl-ctrl-scale {
+      font-family: 'IBM Plex Mono', monospace !important;
+      font-size: 10px !important;
+      background: rgba(255, 255, 255, 0.85) !important;
+      border-color: #555555 !important;
+      color: #222222 !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="map" aria-label="Тактична мапа України"></div>
+
+  <!-- Панель керування -->
+  <aside class="control-panel" id="controlPanel">
+    <div class="panel-title">
+      <span>Україна · Тактична мапа</span>
+      <span class="status-dot" title="Шар ЛБЗ активний" id="statusDot"></span>
+    </div>
+
+    <div class="control-row">
+      <label class="toggle-label" for="toggleLbz">
+        <span>ЛБЗ та зони окупації</span>
+      </label>
+      <label class="toggle-switch">
+        <input type="checkbox" id="toggleLbz" checked />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn" id="btnCanvasMode" title="Сховати інтерфейс (або натисніть H)">
+        Холст / Скриншот
+      </button>
+      <button type="button" class="btn" id="btnResetView" title="Повернути огляд України">
+        Скинути
+      </button>
+    </div>
+
+    <div class="data-notice" id="dataNotice"></div>
+
+    <div class="telemetry">
+      <span id="coordDisplay">48.3794° N, 31.1656° E</span>
+      <span id="zoomDisplay">z: 5.6</span>
+    </div>
+  </aside>
+
+  <!-- Мінімальна кнопка повернення інтерфейсу -->
+  <button type="button" class="canvas-exit-btn" id="btnExitCanvas" title="Повернути інтерфейс (H)">
+    Показати меню (H)
+  </button>
+
+  <!-- Обов'язковий блок атрибуції (строго за специфікацією) -->
+  <div class="mandatory-attribution" id="mandatoryAttribution">
+    Картографічні дані: © учасники OpenStreetMap, ліцензія ODbL | Векторні тайли й стиль мапи: © OpenMapTiles (CC BY 4.0), хостинг OpenFreeMap | Межі областей, районів і громад: © OCHA HDX (CC BY-IGO); межі Києва, Коцюбинського і Славутича: © учасники OpenStreetMap (ODbL) | Дані ЛБЗ: Map data © Liveuamap | Шрифти: Exo 2, IBM Plex Mono, Noto Sans (SIL Open Font License 1.1)
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Початковий вигляд: вся територія України
+      const INITIAL_CENTER = [31.1656, 48.3794];
+      const INITIAL_ZOOM = 5.6;
+
+      // Кастомний мінімалістичний стиль на базі векторних тайлів OpenFreeMap
+      // (використовується лише для базової геометрії води, доріг і фону)
+      const BASE_STYLE = {
+        version: 8,
+        name: 'Ukraine Tactical Light',
+        sources: {
+          openmaptiles: {
+            type: 'vector',
+            url: 'https://tiles.openfreemap.org/planet'
+          }
+        },
+        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+        layers: [
+          // 1. Загальний фон (підконтрольна/нейтральна територія)
+          {
+            id: 'background',
+            type: 'background',
+            paint: {
+              'background-color': '#E2E2E2'
+            }
+          },
+          // 2. Водні об'єкти (моря, водосховища, річки)
+          {
+            id: 'water',
+            type: 'fill',
+            source: 'openmaptiles',
+            'source-layer': 'water',
+            paint: {
+              'fill-color': '#D6E1E8',
+              'fill-outline-color': '#BCCAD4'
+            }
+          },
+          {
+            id: 'waterway',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'waterway',
+            minzoom: 6,
+            paint: {
+              'line-color': '#D6E1E8',
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                6, 0.8,
+                10, 2.2
+              ]
+            }
+          },
+          // 3. Максимально приглушені автодороги та залізниці (лише zoom > 8)
+          {
+            id: 'railways',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            minzoom: 8.5,
+            filter: ['==', ['get', 'class'], 'rail'],
+            paint: {
+              'line-color': '#E6E6E6',
+              'line-width': 0.8,
+              'line-dasharray': [3, 2]
+            }
+          },
+          {
+            id: 'roads-minor',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            minzoom: 9,
+            filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'tertiary', 'secondary']]],
+            paint: {
+              'line-color': '#FFFFFF',
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                9, 0.6,
+                12, 1.5
+              ],
+              'line-opacity': 0.75
+            }
+          },
+          {
+            id: 'roads-major',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            minzoom: 8,
+            filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+            paint: {
+              'line-color': '#FFFFFF',
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                8, 0.9,
+                12, 2.4
+              ],
+              'line-opacity': 0.9
+            }
+          }
+        ]
+      };
+
+      // Вбудований резервний список міст (працює, якщо ./data/cities.geojson відсутній)
+      const FALLBACK_CITIES = {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { name_uk: 'КИЇВ', rank: 1, type: 'capital' }, geometry: { type: 'Point', coordinates: [30.5234, 50.4501] } },
+          { type: 'Feature', properties: { name_uk: 'ХАРКІВ', rank: 1, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [36.2304, 49.9935] } },
+          { type: 'Feature', properties: { name_uk: 'ОДЕСА', rank: 1, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [30.7233, 46.4825] } },
+          { type: 'Feature', properties: { name_uk: 'ДНІПРО', rank: 1, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [35.0462, 48.4647] } },
+          { type: 'Feature', properties: { name_uk: 'ДОНЕЦЬК', rank: 1, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [37.8029, 48.0159] } },
+          { type: 'Feature', properties: { name_uk: 'ЗАПОРІЖЖЯ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [35.1396, 47.8388] } },
+          { type: 'Feature', properties: { name_uk: 'ЛЬВІВ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [24.0297, 49.8397] } },
+          { type: 'Feature', properties: { name_uk: 'МИКОЛАЇВ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [31.9946, 46.9750] } },
+          { type: 'Feature', properties: { name_uk: 'ЛУГАНСЬК', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [39.3078, 48.5740] } },
+          { type: 'Feature', properties: { name_uk: 'ХЕРСОН', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [32.6169, 46.6354] } },
+          { type: 'Feature', properties: { name_uk: 'ПОЛТАВА', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [34.5514, 49.5883] } },
+          { type: 'Feature', properties: { name_uk: 'ЧЕРНІГІВ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [31.2893, 51.4982] } },
+          { type: 'Feature', properties: { name_uk: 'ЧЕРКАСИ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [32.0598, 49.4444] } },
+          { type: 'Feature', properties: { name_uk: 'СУМИ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [34.7981, 50.9077] } },
+          { type: 'Feature', properties: { name_uk: 'ВІННИЦЯ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [28.4682, 49.2331] } },
+          { type: 'Feature', properties: { name_uk: 'ЖИТОМИР', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [28.6587, 50.2547] } },
+          { type: 'Feature', properties: { name_uk: 'ХМЕЛЬНИЦЬКИЙ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [26.9871, 49.4230] } },
+          { type: 'Feature', properties: { name_uk: 'ЧЕРНІВЦІ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [25.9352, 48.2921] } },
+          { type: 'Feature', properties: { name_uk: 'РІВНЕ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [26.2516, 50.6199] } },
+          { type: 'Feature', properties: { name_uk: 'ІВАНО-ФРАНКІВСЬК', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [24.7111, 48.9226] } },
+          { type: 'Feature', properties: { name_uk: 'КРОПИВНИЦЬКИЙ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [32.2623, 48.5079] } },
+          { type: 'Feature', properties: { name_uk: 'ТЕРНОПІЛЬ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [25.5948, 49.5535] } },
+          { type: 'Feature', properties: { name_uk: 'ЛУЦЬК', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [25.3254, 50.7472] } },
+          { type: 'Feature', properties: { name_uk: 'УЖГОРОД', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [22.2879, 48.6208] } },
+          { type: 'Feature', properties: { name_uk: 'СІМФЕРОПОЛЬ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [34.1024, 44.9521] } },
+          { type: 'Feature', properties: { name_uk: 'СЕВАСТОПОЛЬ', rank: 2, type: 'oblast_center' }, geometry: { type: 'Point', coordinates: [33.5254, 44.6167] } },
+          { type: 'Feature', properties: { name_uk: 'Кременчук', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.4100, 49.0680] } },
+          { type: 'Feature', properties: { name_uk: 'Нікополь', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [34.3960, 47.5718] } },
+          { type: 'Feature', properties: { name_uk: 'Берестин', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [35.4556, 49.3736] } },
+          { type: 'Feature', properties: { name_uk: 'Кривий Ріг', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.3918, 47.9105] } },
+          { type: 'Feature', properties: { name_uk: 'Маріуполь', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [37.5434, 47.0971] } },
+          { type: 'Feature', properties: { name_uk: 'Славутич', rank: 4, type: 'small' }, geometry: { type: 'Point', coordinates: [30.7503, 51.5222] } },
+          { type: 'Feature', properties: { name_uk: 'Коцюбинське', rank: 4, type: 'small' }, geometry: { type: 'Point', coordinates: [30.3350, 50.4900] } }
+        ]
+      };
+
+      const EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
+      const map = new maplibregl.Map({
+        container: 'map',
+        style: BASE_STYLE,
+        center: INITIAL_CENTER,
+        zoom: INITIAL_ZOOM,
+        minZoom: 4,
+        maxZoom: 13,
+        attributionControl: false
+      });
+
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
+
+      // Допоміжне завантаження JSON із безпечною обробкою помилок
+      async function fetchJsonSafe(url) {
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (!res.ok) return null;
+          return await res.json();
+        } catch (err) {
+          return null;
+        }
+      }
+
+      // Нормалізація властивостей міст (UPPERCASE для столиці й облцентрів)
+      function normalizeCities(fc) {
+        if (!fc || !Array.isArray(fc.features)) return FALLBACK_CITIES;
+        return {
+          type: 'FeatureCollection',
+          features: fc.features.map((f) => {
+            const p = f.properties || {};
+            const rank = Number(p.rank || 3);
+            const rawName = String(p.name_uk || p.name || '').trim();
+            const isMajor = rank <= 2 || p.type === 'capital' || p.type === 'oblast_center';
+            return {
+              type: 'Feature',
+              geometry: f.geometry,
+              properties: {
+                ...p,
+                rank: rank,
+                display_name: isMajor ? rawName.toUpperCase() : rawName
+              }
+            };
+          })
+        };
+      }
+
+      // Генерація простих SVG-іконок (квадрат для облцентрів, точка для решти)
+      function registerMapIcons() {
+        const squareSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12">
+          <rect x="2" y="2" width="8" height="8" rx="1" fill="#222222" stroke="#F2F2F2" stroke-width="1.5"/>
+        </svg>`;
+        const dotSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">
+          <circle cx="5" cy="5" r="3" fill="#4A4A4A" stroke="#F2F2F2" stroke-width="1.2"/>
+        </svg>`;
+
+        const loadSvg = (name, svg) => {
+          const img = new Image();
+          img.onload = () => {
+            if (!map.hasImage(name)) map.addImage(name, img);
+          };
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        };
+
+        loadSvg('icon-center-square', squareSvg);
+        loadSvg('icon-city-dot', dotSvg);
+      }
+
+      map.on('load', async () => {
+        registerMapIcons();
+
+        const missingFiles = [];
+
+        // 1. Завантаження ./data/ukraine_admin.topojson
+        const topo = await fetchJsonSafe('./data/ukraine_admin.topojson');
+        let adm0 = EMPTY_FC;
+        let adm1 = EMPTY_FC;
+        let adm2 = EMPTY_FC;
+        let specialPlaces = EMPTY_FC;
+
+        if (topo && topo.objects && window.topojson) {
+          if (topo.objects.adm0) adm0 = topojson.feature(topo, topo.objects.adm0);
+          if (topo.objects.adm1) adm1 = topojson.feature(topo, topo.objects.adm1);
+          if (topo.objects.adm2) adm2 = topojson.feature(topo, topo.objects.adm2);
+          if (topo.objects.special_places) specialPlaces = topojson.feature(topo, topo.objects.special_places);
+        } else {
+          missingFiles.push('ukraine_admin.topojson');
+        }
+
+        // 2. Завантаження ЛБЗ та окупованих територій
+        const occupied = (await fetchJsonSafe('./data/occupied_zones.geojson')) || (missingFiles.push('occupied_zones.geojson'), EMPTY_FC);
+        const frontline = (await fetchJsonSafe('./data/frontline.geojson')) || (missingFiles.push('frontline.geojson'), EMPTY_FC);
+
+        // 3. Завантаження міст
+        const rawCities = await fetchJsonSafe('./data/cities.geojson');
+        if (!rawCities) missingFiles.push('cities.geojson (використано резервний список)');
+        const cities = normalizeCities(rawCities);
+
+        // Додавання джерел
+        map.addSource('ukr-adm0', { type: 'geojson', data: adm0 });
+        map.addSource('ukr-adm1', { type: 'geojson', data: adm1 });
+        map.addSource('ukr-adm2', { type: 'geojson', data: adm2 });
+        map.addSource('ukr-special', { type: 'geojson', data: specialPlaces });
+        map.addSource('occupied-zones', { type: 'geojson', data: occupied });
+        map.addSource('frontline', { type: 'geojson', data: frontline });
+        map.addSource('cities', { type: 'geojson', data: cities });
+
+        // Світло-сіра заливка території України поверх фону сусідів, але під водою
+        map.addLayer(
+          {
+            id: 'ukr-land-fill',
+            type: 'fill',
+            source: 'ukr-adm0',
+            paint: {
+              'fill-color': '#F2F2F2'
+            }
+          },
+          'water'
+        );
+
+        // Окуповані території (напівпрозора рожево-червона заливка Liveuamap)
+        map.addLayer({
+          id: 'occupied-fill',
+          type: 'fill',
+          source: 'occupied-zones',
+          paint: {
+            'fill-color': 'rgba(217, 83, 79, 0.22)'
+          }
+        });
+
+        // Границі районів (zoom >= 6.5)
+        map.addLayer({
+          id: 'border-raion',
+          type: 'line',
+          source: 'ukr-adm2',
+          minzoom: 6.5,
+          paint: {
+            'line-color': '#B8B8B8',
+            'line-width': 0.6,
+            'line-opacity': 0.8
+          }
+        });
+
+        // Границі областей
+        map.addLayer({
+          id: 'border-oblast',
+          type: 'line',
+          source: 'ukr-adm1',
+          paint: {
+            'line-color': '#7A7A7A',
+            'line-width': 1.2
+          }
+        });
+
+        // Контури Києва, Коцюбинського і Славутича (за правилами обласних меж)
+        map.addLayer({
+          id: 'border-special',
+          type: 'line',
+          source: 'ukr-special',
+          paint: {
+            'line-color': '#7A7A7A',
+            'line-width': 1.2
+          }
+        });
+
+        // Державний кордон України
+        map.addLayer({
+          id: 'border-country',
+          type: 'line',
+          source: 'ukr-adm0',
+          paint: {
+            'line-color': '#555555',
+            'line-width': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              4, 1.5,
+              10, 2.0
+            ]
+          }
+        });
+
+        // Зовнішнє легке світіння ЛБЗ
+        map.addLayer({
+          id: 'frontline-glow',
+          type: 'line',
+          source: 'frontline',
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          paint: {
+            'line-color': 'rgba(201, 48, 44, 0.28)',
+            'line-width': 6.0,
+            'line-blur': 2.5
+          }
+        });
+
+        // Основна лінія бойового зіткнення (ЛБЗ)
+        map.addLayer({
+          id: 'frontline-core',
+          type: 'line',
+          source: 'frontline',
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          paint: {
+            'line-color': '#C9302C',
+            'line-width': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              5, 2.0,
+              10, 2.6
+            ]
+          }
+        });
+
+        // Підписи міст: малі міста й СМТ (з'являються з zoom >= 7.5)
+        map.addLayer({
+          id: 'cities-small',
+          type: 'symbol',
+          source: 'cities',
+          minzoom: 7.5,
+          filter: ['>=', ['get', 'rank'], 4],
+          layout: {
+            'icon-image': 'icon-city-dot',
+            'icon-size': 0.75,
+            'text-field': ['get', 'display_name'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 10.5,
+            'text-offset': [0, -0.9],
+            'text-anchor': 'bottom',
+            'text-allow-overlap': false,
+            'symbol-sort-key': ['get', 'rank']
+          },
+          paint: {
+            'text-color': '#6E6E6E',
+            'text-halo-color': '#F2F2F2',
+            'text-halo-width': 1.2
+          }
+        });
+
+        // Районні центри та великі міста
+        map.addLayer({
+          id: 'cities-raion',
+          type: 'symbol',
+          source: 'cities',
+          minzoom: 5.8,
+          filter: ['==', ['get', 'rank'], 3],
+          layout: {
+            'icon-image': 'icon-city-dot',
+            'icon-size': 0.9,
+            'text-field': ['get', 'display_name'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 11.5,
+            'text-offset': [0, -0.95],
+            'text-anchor': 'bottom',
+            'text-allow-overlap': false,
+            'symbol-sort-key': ['get', 'rank']
+          },
+          paint: {
+            'text-color': '#4A4A4A',
+            'text-halo-color': '#F2F2F2',
+            'text-halo-width': 1.4
+          }
+        });
+
+        // Столиця та обласні центри (Exo 2 Bold UPPERCASE)
+        map.addLayer({
+          id: 'cities-major',
+          type: 'symbol',
+          source: 'cities',
+          filter: ['<=', ['get', 'rank'], 2],
+          layout: {
+            'icon-image': 'icon-center-square',
+            'icon-size': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              4, 0.75,
+              8, 1.0
+            ],
+            'text-field': ['get', 'display_name'],
+            'text-font': ['Noto Sans Bold'],
+            'text-size': [
+              'case',
+              ['==', ['get', 'rank'], 1],
+              13,
+              11.5
+            ],
+            'text-letter-spacing': 0.04,
+            'text-offset': [0, -1.0],
+            'text-anchor': 'bottom',
+            'text-allow-overlap': false,
+            'symbol-sort-key': ['get', 'rank']
+          },
+          paint: {
+            'text-color': '#222222',
+            'text-halo-color': '#F2F2F2',
+            'text-halo-width': 1.6
+          }
+        });
+
+        // Повідомлення, якщо локальні файли ще не згенеровані
+        if (missingFiles.length > 0) {
+          const notice = document.getElementById('dataNotice');
+          notice.style.display = 'block';
+          notice.textContent =
+            'Не знайдено у ./data/: ' + missingFiles.join(', ') + '. Запустіть build_geodata.py.';
+        }
+      });
+
+      // Перемикач видимості ЛБЗ та зон окупації
+      const toggleLbz = document.getElementById('toggleLbz');
+      const statusDot = document.getElementById('statusDot');
+      toggleLbz.addEventListener('change', (e) => {
+        const visibility = e.target.checked ? 'visible' : 'none';
+        ['occupied-fill', 'frontline-glow', 'frontline-core'].forEach((id) => {
+          if (map.getLayer(id)) {
+            map.setLayoutProperty(id, 'visibility', visibility);
+          }
+        });
+        statusDot.style.opacity = e.target.checked ? '1' : '0.25';
+      });
+
+      // Режим «Холст / Скриншот»
+      const setCanvasMode = (enabled) => {
+        document.body.classList.toggle('canvas-mode', enabled);
+      };
+      document.getElementById('btnCanvasMode').addEventListener('click', () => setCanvasMode(true));
+      document.getElementById('btnExitCanvas').addEventListener('click', () => setCanvasMode(false));
+
+      // Гаряча клавіша H для швидкого приховування/показу інтерфейсу
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') {
+          setCanvasMode(!document.body.classList.contains('canvas-mode'));
+        }
+      });
+
+      // Скидання огляду
+      document.getElementById('btnResetView').addEventListener('click', () => {
+        map.flyTo({ center: INITIAL_CENTER, zoom: INITIAL_ZOOM, essential: true });
+      });
+
+      // Телеметрія координат та зуму (IBM Plex Mono)
+      const coordDisplay = document.getElementById('coordDisplay');
+      const zoomDisplay = document.getElementById('zoomDisplay');
+
+      map.on('mousemove', (e) => {
+        const lat = e.lngLat.lat.toFixed(4);
+        const lng = e.lngLat.lng.toFixed(4);
+        coordDisplay.textContent = `${lat}° N, ${lng}° E`;
+      });
+
+      map.on('zoom', () => {
+        zoomDisplay.textContent = `z: ${map.getZoom().toFixed(1)}`;
+      });
+    })();
+  </script>
+</body>
+</html>
