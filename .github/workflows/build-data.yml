@@ -1,32 +1,24 @@
 name: Build Geodata
 
-   on:
-     workflow_dispatch:
+on:
+  workflow_dispatch:
 
-   permissions:
-     contents: write
+permissions:
+  contents: write
 
-   jobs:
-     build:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v4
-
-         - name: Set up Python
-           uses: actions/setup-python@v5
-           with:
-             python-version: '3.11'
-
-         - name: Install dependencies
-           run: pip install geopandas shapely topojson requests pyogrio
-
-         - name: Run build_geodata.py
-           run: python build_geodata.py --simplify 0.002
-
-         - name: Commit generated data
-           run: |
-             git config user.name "github-actions[bot]"
-             git config user.email "github-actions[bot]@users.noreply.github.com"
-             git add data/
-             git commit -m "Generate geodata" || echo "No changes to commit"
-             git push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install geopandas shapely topojson requests pyogrio
+      - run: python build_geodata.py --simplify 0.002
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git commit -m "Generate geodata" || echo "No changes"
+          git push
