@@ -462,6 +462,19 @@
           },
           // 4. Резервні адміністративні межі з OpenFreeMap (працюють завжди, навіть без локального ukraine_admin.topojson)
           {
+            id: 'ofm-border-admin6',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'boundary',
+            minzoom: 6.5,
+            filter: ['all', ['==', ['get', 'admin_level'], 6], ['!=', ['get', 'maritime'], 1]],
+            paint: {
+              'line-color': '#B8B8B8',
+              'line-width': 0.6,
+              'line-opacity': 0.8
+            }
+          },
+          {
             id: 'ofm-border-admin4',
             type: 'line',
             source: 'openmaptiles',
@@ -488,6 +501,57 @@
                 4, 1.5,
                 10, 2.2
               ]
+            }
+          },
+          // 5. Усі міста, райцентри та СМТ безпосередньо з OpenFreeMap (українською)
+          {
+            id: 'ofm-place-towns',
+            type: 'symbol',
+            source: 'openmaptiles',
+            'source-layer': 'place',
+            minzoom: 6.8,
+            filter: ['in', ['get', 'class'], ['literal', ['town', 'village']]],
+            layout: {
+              'text-field': ['coalesce', ['get', 'name:uk'], ['get', 'name']],
+              'text-font': ['Noto Sans Regular'],
+              'text-size': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                6.8, 9.5,
+                10, 11.5
+              ],
+              'text-allow-overlap': false
+            },
+            paint: {
+              'text-color': '#5E5E5E',
+              'text-halo-color': '#F2F2F2',
+              'text-halo-width': 1.2
+            }
+          },
+          {
+            id: 'ofm-place-cities',
+            type: 'symbol',
+            source: 'openmaptiles',
+            'source-layer': 'place',
+            minzoom: 5.5,
+            filter: ['==', ['get', 'class'], 'city'],
+            layout: {
+              'text-field': ['coalesce', ['get', 'name:uk'], ['get', 'name']],
+              'text-font': ['Noto Sans Regular'],
+              'text-size': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                5.5, 10.5,
+                9, 13
+              ],
+              'text-allow-overlap': false
+            },
+            paint: {
+              'text-color': '#383838',
+              'text-halo-color': '#F2F2F2',
+              'text-halo-width': 1.4
             }
           }
         ]
