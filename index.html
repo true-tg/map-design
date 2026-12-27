@@ -459,6 +459,36 @@
               ],
               'line-opacity': 0.9
             }
+          },
+          // 4. Резервні адміністративні межі з OpenFreeMap (працюють завжди, навіть без локального ukraine_admin.topojson)
+          {
+            id: 'ofm-border-admin4',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'boundary',
+            filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+            paint: {
+              'line-color': '#7A7A7A',
+              'line-width': 1.1,
+              'line-opacity': 0.85
+            }
+          },
+          {
+            id: 'ofm-border-admin2',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'boundary',
+            filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+            paint: {
+              'line-color': '#555555',
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                4, 1.5,
+                10, 2.2
+              ]
+            }
           }
         ]
       };
@@ -498,6 +528,23 @@
           { type: 'Feature', properties: { name_uk: 'Берестин', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [35.4556, 49.3736] } },
           { type: 'Feature', properties: { name_uk: 'Кривий Ріг', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.3918, 47.9105] } },
           { type: 'Feature', properties: { name_uk: 'Маріуполь', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [37.5434, 47.0971] } },
+          { type: 'Feature', properties: { name_uk: 'Біла Церква', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [30.1180, 49.7968] } },
+          { type: 'Feature', properties: { name_uk: 'Умань', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [30.2218, 48.7484] } },
+          { type: 'Feature', properties: { name_uk: 'Олександрія', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.1167, 48.6696] } },
+          { type: 'Feature', properties: { name_uk: 'Ніжин', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [31.8833, 51.0500] } },
+          { type: 'Feature', properties: { name_uk: 'Прилуки', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [32.3833, 50.5833] } },
+          { type: 'Feature', properties: { name_uk: 'Конотоп', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.2000, 51.2333] } },
+          { type: 'Feature', properties: { name_uk: 'Ромни', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [33.4833, 50.7500] } },
+          { type: 'Feature', properties: { name_uk: 'Коростень', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [28.6500, 50.9500] } },
+          { type: 'Feature', properties: { name_uk: 'Ковель', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [24.7167, 51.2167] } },
+          { type: 'Feature', properties: { name_uk: 'Сарни', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [26.6000, 51.3333] } },
+          { type: 'Feature', properties: { name_uk: 'Дубно', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [25.7333, 50.4167] } },
+          { type: 'Feature', properties: { name_uk: 'Павлоград', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [35.8667, 48.5333] } },
+          { type: 'Feature', properties: { name_uk: 'Мелітополь', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [35.3667, 46.8500] } },
+          { type: 'Feature', properties: { name_uk: 'Бердянськ', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [36.8000, 46.7500] } },
+          { type: 'Feature', properties: { name_uk: 'Краматорськ', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [37.5667, 48.7333] } },
+          { type: 'Feature', properties: { name_uk: 'Чугуїв', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [36.6833, 49.8333] } },
+          { type: 'Feature', properties: { name_uk: 'Джанкой', rank: 3, type: 'raion_center' }, geometry: { type: 'Point', coordinates: [34.3936, 45.7086] } },
           { type: 'Feature', properties: { name_uk: 'Славутич', rank: 4, type: 'small' }, geometry: { type: 'Point', coordinates: [30.7503, 51.5222] } },
           { type: 'Feature', properties: { name_uk: 'Коцюбинське', rank: 4, type: 'small' }, geometry: { type: 'Point', coordinates: [30.3350, 50.4900] } }
         ]
